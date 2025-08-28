@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dodge & Dash — CrazyGames-ready</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <!-- CrazyGames HTML5 SDK v2 -->
+  <script crossorigin="anonymous" src="https://sdk.crazygames.com/crazygames-sdk-v2.js"></script>
+  <style>
+    html, body { height: 100%; margin: 0; background: #0b1020; color: #e6edf3; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    #gameRoot { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    #gameCanvas { display: block; width: 100%; height: 100%; background: radial-gradient(1200px 600px at 50% 50%, #121836 0%, #090d1a 100%); }
+    .ui { position: absolute; inset: 0; pointer-events: none; }
+    .hud { position: absolute; top: 16px; left: 16px; display:flex; gap:12px; align-items:center; pointer-events:auto; }
+    .hud .pill { background: rgba(255,255,255,0.08); backdrop-filter: blur(6px); border:1px solid rgba(255,255,255,0.12); padding:8px 12px; border-radius: 999px; font-weight:600; }
+    .btn { pointer-events:auto; cursor:pointer; user-select:none; padding:10px 14px; border-radius:12px; border:1px solid rgba(255,255,255,0.18); background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04)); box-shadow: 0 6px 20px rgba(0,0,0,0.35); transition: transform .1s ease, opacity .2s ease; font-weight:700; letter-spacing:.3px; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(1px) scale(0.99); }
+    .top-right { position:absolute; top:16px; right:16px; display:flex; gap:8px; }
+    .center { position:absolute; left:50%; top:50%; transform: translate(-50%,-50%); text-align:center; }
+    .title { font-size: clamp(24px, 5vw, 48px); font-weight: 800; letter-spacing: .5px; margin-bottom: 12px; }
+    .subtitle { opacity:.8; margin-bottom: 24px; }
+    .kbd { display:inline-block; padding:2px 8px; border-radius:6px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); font-weight:600; }
+    .overlay { position:absolute; inset:0; background: radial-gradient(1000px 600px at 50% 50%, rgba(29,42,77,0.9), rgba(9,13,26,0.96)); display:none; align-items:center; justify-content:center; }
+    .overlay.show { display:flex; }
+    .small { font-size:12px; opacity:.75; }
+    #notOnCrazy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:#090d1a; text-align:center; padding:24px; }
+    #notOnCrazy a { color:#7dd3fc; font-weight:700; text-decoration:none; }
+    #mobileHint { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); opacity:.7; font-weight:600; }
+    #banner-container { position:absolute; bottom:12px; right:12px; width:300px; height:250px; z-index: 5; }
+  </style>
+</head>
+<body>
+  <div id="gameRoot">
+    <canvas id="gameCanvas" width="1280" height="720"></canvas>
+    <div class="ui">
+      <div class="hud">
+        <div class="pill">Score: <span id="score">0</span></div>
+        <div class="pill">Best: <span id="best">0</span></div>
+      </div>
+      <div class="top-right">
+        <button id="btnLogin" class="btn" title="Login on CrazyGames">Login</button>
+        <button id="btnPause" class="btn" title="Pause (P)">Pause</button>
+        <button id="btnReward" class="btn" title="Watch ad for +1 life">+1 Life</button>
+      </div>
+      <div id="mobileHint">Touch & drag to move • Double-tap to dash</div>
+      <div id="banner-container"></div>
+      <div id="overlay" class="overlay">
+        <div class="center">
+          <div class="title">Dodge & Dash</div>
+          <div class="subtitle">Evade the swarm, snatch the shards, and chase a high score!</div>
+          <div style="margin-bottom:10px">Controls: <span class="kbd">WASD</span> / <span class="kbd">Arrow Keys</span> • <span class="kbd">Space</span> to Dash • <span class="kbd">P</span> Pause</div>
+          <button id="btnPlay" class="btn">Play</button>
+          <div class="small" style="margin-top:12px">Ads appear between runs only. Rewarded ads are optional.</div>
+        </div>
+      </div>
+    </div>
+    <div id="notOnCrazy">
+      <div>
+        <h2>Play on CrazyGames</h2>
+        <p>This build is sitelocked. To protect the game and meet platform requirements, it’s available only on CrazyGames domains.</p>
+        <p><a href="https://developer.crazygames.com/" target="_blank" rel="noopener">Upload on the CrazyGames Developer Portal</a></p>
+        <p class="small">(Localhost is allowed for development.)</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- CrazyGames SDK helpers (safe wrappers) ----------
+    const CG = {
+      env: 'disabled',
+      ready: false,
+      async init() {
+        try {
+          if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.init) {
+            // Some modules (like Data) recommend calling init() first.
+            await window.CrazyGames.SDK.init();
+          }
+          this.env = (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.getEnvironment)
+            ? (await window.CrazyGames.SDK.getEnvironment())
+            : (location.hostname.endsWith('crazygames.com') ? 'crazygames' : (location.hostname === 'localhost' ? 'local' : 'disabled'));
+          this.ready = true;
+        } catch (e) {
+          console.warn('CrazyGames SDK init failed or not available:', e);
+          this.env = (location.hostname.endsWith('crazygames.com') ? 'crazygames' : (location.hostname === 'localhost' ? 'local' : 'disabled'));
+          this.ready = false;
+        }
+      },
+      isAllowedDomain() {
+        return location.hostname === 'localhost' || location.origin.endsWith('crazygames.com');
+      },
+      gameLoadingStart(){ try { window.CrazyGames?.SDK?.game?.sdkGameLoadingStart(); } catch(_){} },
+      gameLoadingStop(){ try { window.CrazyGames?.SDK?.game?.sdkGameLoadingStop(); } catch(_){} },
+      gameplayStart(){ try { window.CrazyGames?.SDK?.game?.gameplayStart(); } catch(_){} },
+      gameplayStop(){ try { window.CrazyGames?.SDK?.game?.gameplayStop(); } catch(_){} },
+      happytime(){ try { window.CrazyGames?.SDK?.game?.happytime(); } catch(_){} },
+      // Video ads per CrazyGames docs: requestAd('midgame'|'rewarded') with callbacks
+      requestAd(type, { onStart, onFinish, onError }){
+        try {
+          const callbacks = {
+            adStarted: () => { onStart && onStart(); },
+            adFinished: () => { onFinish && onFinish(); },
+            adError: (error, data) => { console.log('Ad error', error, data); onError && onError(error, data); }
+          };
+          window.CrazyGames?.SDK?.ad?.requestAd(type, callbacks);
+        } catch(e){ console.warn('Ad request failed (SDK missing?)', e); onError && onError(e); }
+      },
+      // Optional banner (will no-op off-platform)
+      requestBanner(){
+        try {
+          window.CrazyGames?.SDK?.banner?.requestBanner({ id: 'banner-container', width: 300, height: 250 });
+        } catch(_){} 
+      },
+      userShowAuth(){ try { return window.CrazyGames?.SDK?.user?.showAuthPrompt(); } catch(e){ return Promise.reject(e); } },
+      dataSet(k,v){ try { window.CrazyGames?.SDK?.data?.setItem(k, String(v)); } catch(_) { localStorage.setItem(k, String(v)); } },
+      dataGet(k){ try { return window.CrazyGames?.SDK?.data?.getItem(k) ?? localStorage.getItem(k); } catch(_) { return localStorage.getItem(k); } },
+    };
+
+    // ---------- Sitelock ("give CrazyGames permission to open") ----------
+    (function sitelock(){
+      const allowed = CG.isAllowedDomain();
+      const gate = document.getElementById('notOnCrazy');
+      if (!allowed) {
+        gate.style.display = 'flex';
+      }
+    })();
+
+    // ---------- Basic game ----------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const scoreEl = document.getElementById('score');
+    const bestEl  = document.getElementById('best');
+    const btnPlay = document.getElementById('btnPlay');
+    const btnPause= document.getElementById('btnPause');
+    const btnReward = document.getElementById('btnReward');
+    const btnLogin = document.getElementById('btnLogin');
+    const mobileHint = document.getElementById('mobileHint');
+
+    let W = canvas.width, H = canvas.height;
+    function resize(){
+      const ratio = 16/9; // keep aspect while filling
+      const w = window.innerWidth, h = window.innerHeight;
+      let cw = w, ch = Math.round(w/ratio);
+      if (ch > h) { ch = h; cw = Math.round(h*ratio); }
+      canvas.style.width = cw + 'px';
+      canvas.style.height = ch + 'px';
+    }
+    window.addEventListener('resize', resize); resize();
+
+    const rand = (a,b)=> a + Math.random()*(b-a);
+    const clamp=(v,a,b)=> Math.max(a, Math.min(b, v));
+
+    let state = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+    let score = 0; let best = parseInt(CG.dataGet('bestScore')||'0',10);
+    bestEl.textContent = best;
+    let lives = 1;
+
+    const player = { x: W/2, y: H/2, r: 16, vx:0, vy:0, speed: 5, dash:0, dashCd:0 };
+    const enemies = []; const shards = [];
+
+    function spawnEnemy(){
+      const m = 1 + score*0.001;
+      enemies.push({ x: Math.random()<.5? -40: W+40, y: rand(0,H), r: 14, vx: rand(-2,2)*m, vy: rand(-2,2)*m });
+    }
+    function spawnShard(){ shards.push({ x: rand(40,W-40), y: rand(40,H-40), r: 8 }); }
+
+    for(let i=0;i<8;i++) spawnEnemy();
+    for(let i=0;i<5;i++) spawnShard();
+
+    const keys = new Set();
+    window.addEventListener('keydown', e=>{ if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault(); if(e.key==='p' || e.key==='P') togglePause(); keys.add(e.key.toLowerCase()); });
+    window.addEventListener('keyup', e=> keys.delete(e.key.toLowerCase()));
+
+    // Touch controls
+    let touchId=null, lastTouch=null, lastTapTime=0;
+    canvas.addEventListener('touchstart', e=>{
+      const t = e.changedTouches[0]; touchId = t.identifier; lastTouch = {x:t.clientX, y:t.clientY};
+      const now = Date.now(); if (now-lastTapTime<300) triggerDash(); lastTapTime=now;
+    }, {passive:true});
+    canvas.addEventListener('touchmove', e=>{
+      for(const t of e.changedTouches){ if(t.identifier===touchId){ const dx=t.clientX-lastTouch.x, dy=t.clientY-lastTouch.y; player.vx = clamp(dx*0.2,-player.speed,player.speed); player.vy = clamp(dy*0.2,-player.speed,player.speed); lastTouch={x:t.clientX, y:t.clientY}; }}
+    }, {passive:true});
+    canvas.addEventListener('touchend', ()=>{ touchId=null; player.vx=player.vy=0; }, {passive:true});
+
+    function triggerDash(){ if(player.dashCd<=0){ player.dash=12; player.dashCd=120; }}
+
+    function update(){
+      if(state!=='playing') return;
+      // Input
+      let ax=0, ay=0;
+      if(keys.has('w')||keys.has('arrowup')) ay -= 1;
+      if(keys.has('s')||keys.has('arrowdown')) ay += 1;
+      if(keys.has('a')||keys.has('arrowleft')) ax -= 1;
+      if(keys.has('d')||keys.has('arrowright')) ax += 1;
+      if(keys.has(' ')) triggerDash();
+      const len = Math.hypot(ax,ay)||1; ax/=len; ay/=len;
+      player.vx = ax*player.speed; player.vy = ay*player.speed;
+
+      // Dash
+      if(player.dash>0){ player.dash--; player.vx*=2.2; player.vy*=2.2; }
+      if(player.dashCd>0) player.dashCd--;
+
+      // Move
+      player.x = clamp(player.x + player.vx, 20, W-20);
+      player.y = clamp(player.y + player.vy, 20, H-20);
+
+      // Enemies
+      if(Math.random()<0.02) spawnEnemy();
+      for(const e of enemies){
+        const dx = player.x - e.x, dy = player.y - e.y; const d = Math.hypot(dx,dy)||1; const sp = 1.2 + Math.min(3, score*0.002);
+        e.vx += (dx/d)*0.05; e.vy += (dy/d)*0.05; const s = Math.hypot(e.vx,e.vy); if(s>sp){ e.vx *= sp/s; e.vy *= sp/s; }
+        e.x += e.vx; e.y += e.vy;
+      }
+
+      // Shards
+      if(Math.random()<0.01) spawnShard();
+
+      // Collisions
+      for(let i=enemies.length-1;i>=0;i--){ const e=enemies[i]; if(Math.hypot(e.x-player.x, e.y-player.y) < e.r+player.r){
+          if(lives>0 && player.dash>0){ // dash-through
+            enemies.splice(i,1); score+=5; continue;
+          }
+          lives--; if(lives>=0){ // trigger mid-game ad between lives
+            pauseForAd('midgame', resumeAfterAd);
+          } else { gameOver(); return; }
+        }}
+      for(let i=shards.length-1;i>=0;i--){ const s=shards[i]; if(Math.hypot(s.x-player.x, s.y-player.y) < s.r+player.r){ shards.splice(i,1); score+=10; CG.happytime(); }}
+
+      score += 0.1; // time bonus
+      scoreEl.textContent = Math.floor(score);
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+      // Grid glow
+      ctx.globalAlpha = 0.06; ctx.fillStyle = '#7dd3fc';
+      for(let x=0;x<W;x+=40){ ctx.fillRect(x,0,1,H); }
+      for(let y=0;y<H;y+=40){ ctx.fillRect(0,y,W,1); }
+      ctx.globalAlpha = 1;
+
+      // Shards
+      for(const s of shards){
+        const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r*2);
+        g.addColorStop(0,'#7dd3fc'); g.addColorStop(1,'rgba(125,211,252,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x,s.y,s.r*2,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#c4f1ff'; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+      }
+
+      // Enemies
+      ctx.fillStyle = '#f87171';
+      for(const e of enemies){ ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2); ctx.fill(); }
+
+      // Player
+      ctx.fillStyle = '#a7f3d0';
+      ctx.beginPath(); ctx.arc(player.x,player.y,player.r,0,Math.PI*2); ctx.fill();
+      if(player.dash>0){ ctx.strokeStyle='#a7f3d0'; ctx.globalAlpha=0.6; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(player.x,player.y,player.r+6,0,Math.PI*2); ctx.stroke(); ctx.globalAlpha=1; }
+    }
+
+    let rafId=null;
+    function loop(){ update(); draw(); rafId = requestAnimationFrame(loop); }
+
+    function startGame(){
+      overlay.classList.remove('show');
+      state='playing'; score=0; lives=1; scoreEl.textContent='0';
+      CG.gameplayStart(); CG.requestBanner();
+    }
+    function togglePause(){ if(state==='playing'){ state='paused'; CG.gameplayStop(); overlay.classList.add('show'); } else if(state==='paused'){ overlay.classList.remove('show'); state='playing'; CG.gameplayStart(); } }
+
+    function resumeAfterAd(){
+      if(state==='paused') { overlay.classList.remove('show'); }
+      state='playing'; CG.gameplayStart();
+    }
+
+    function gameOver(){
+      state='gameover'; CG.gameplayStop();
+      if(score>best){ best=Math.floor(score); bestEl.textContent=best; CG.dataSet('bestScore', best); }
+      // Show an interstitial between runs
+      pauseForAd('midgame', ()=>{ overlay.classList.add('show'); });
+    }
+
+    function pauseForAd(type, onDone){
+      state='paused'; CG.gameplayStop();
+      CG.requestAd(type, {
+        onStart(){ mute(true); },
+        onFinish(){ mute(false); onDone && onDone(); },
+        onError(){ mute(false); onDone && onDone(); }
+      });
+    }
+
+    function mute(flag){ try{ Howler && (Howler.mute(flag)); }catch(_){} }
+
+    btnPlay.addEventListener('click', ()=> startGame());
+    btnPause.addEventListener('click', ()=> togglePause());
+    btnReward.addEventListener('click', ()=>{
+      // Optional rewarded life
+      CG.requestAd('rewarded', {
+        onStart(){ mute(true); },
+        onFinish(){ mute(false); lives=Math.max(lives,1)+1; },
+        onError(){ mute(false); }
+      });
+    });
+
+    btnLogin.addEventListener('click', async ()=>{
+      try { await CG.userShowAuth(); } catch(e) { console.warn('Auth prompt failed:', e); }
+    });
+
+    // Boot
+    (async function boot(){
+      CG.gameLoadingStart();
+      await CG.init();
+      // UI tweaks
+      const isMobile = /Mobi|Android/i.test(navigator.userAgent);
+      mobileHint.style.display = isMobile ? 'block' : 'none';
+
+      // If not allowed domain, keep gate visible and skip the game loop entirely
+      if(!CG.isAllowedDomain()) { cancelAnimationFrame(rafId); return; }
+
+      overlay.classList.add('show');
+      CG.gameLoadingStop();
+      loop();
+    })();
+  </script>
+</body>
+</html>
